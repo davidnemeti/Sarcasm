@@ -251,6 +251,21 @@ namespace Sarcasm.UnitTest
         }
 
         /// <summary>
+        /// The element is one single bound member, without any other bnfterm (it would be the rule of a record if it had a named nonterminal).
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void InlineElement_OfOneSingleMember()
+        {
+            CheckBouquets(
+                ListKind.Plus,
+                B => B.IDENTIFIER.BindTo(B.Flower, t => t.Name).PlusList(B.COMMA).BindTo(B.Bouquet, t => t.OwnFlowers),
+                getItems: bouquet => bouquet.OwnFlowers.Select(flower => flower.Name),
+                itemFormat: "{0}"
+                );
+        }
+
+        /// <summary>
         /// The expression has more alternatives.
         /// </summary>
         [TestMethod]

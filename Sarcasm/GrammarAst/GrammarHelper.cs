@@ -530,12 +530,16 @@ namespace Sarcasm.GrammarAst
         /// <remarks>
         /// This is the very same as if a named nonterminal was created manually for the expression, and it was used instead of the expression.
         /// An expression is not embedded if none of its bnfterms has an ast value, since such an expression cannot lose any value.
+        /// A bound member is embedded even if it stands alone, because a member can be used only inside the rule of a record.
         /// </remarks>
         /// <returns>
         /// The nonterminal if the expression has been embedded, otherwise the single bnfterm (or the expression without ast value) itself.
         /// </returns>
         internal static BnfTerm EmbedIntoNonTerminalIfNeeded(BnfTerm bnfTerm, Type domainType)
         {
+            if (bnfTerm is Member member)
+                return new BnfiTermRecordTL(domainType) { Rule = member };
+
             if (bnfTerm is not BnfExpression expression)
                 return bnfTerm;
 

@@ -141,6 +141,20 @@ namespace Sarcasm.UnitTest
         }
 
         /// <summary>
+        /// The member is bound to one single bound member, without any other bnfterm (it would be the rule of a record if it had a named nonterminal).
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void InlineExpression_OfOneSingleMember()
+        {
+            CheckBouquet(
+                B => B.IDENTIFIER.BindTo(B.Flower, t => t.Name).BindTo(B.Bouquet, t => t.OwnMainFlower),
+                bouquet => bouquet.OwnMainFlower.Name,
+                valueText: "tulip"
+                );
+        }
+
+        /// <summary>
         /// The expression has more alternatives.
         /// </summary>
         [TestMethod]
