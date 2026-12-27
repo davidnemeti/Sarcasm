@@ -371,7 +371,8 @@ namespace Sarcasm.Parsing
 
         public static implicit operator Irony.Parsing.ParseTree(ParseTree<TRoot> parseTree)
         {
-            return parseTree;
+            // NOTE: the cast is needed in order to use the conversion of the base class, otherwise this operator would call itself
+            return (ParseTree)parseTree;
         }
     }
 }

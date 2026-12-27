@@ -143,6 +143,24 @@ namespace Sarcasm.UnitTest
 
         #endregion
 
+        #region Conversion of the parse tree
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_TypesafeParseTree_ConvertsToIronyParseTree()
+        {
+            var parseTree = ParseFileAndCheckTS(B.Expression, "Binary1.expr");
+
+            Irony.Parsing.ParseTree ironyParseTree = parseTree;
+            Irony.Parsing.ParseTree ironyParseTreeOfTypeless = (Sarcasm.Parsing.ParseTree)parseTree;
+
+            Assert.IsNotNull(ironyParseTree);
+            Assert.AreSame(ironyParseTreeOfTypeless, ironyParseTree, "The typesafe and the typeless parse tree should be converted to the very same Irony parse tree");
+            Assert.AreSame(parseTree.Root, ironyParseTree.Root);
+        }
+
+        #endregion
+
         #region Source without any content (it can be parsed successfully if the root is nullable)
 
         [TestMethod]
