@@ -113,13 +113,15 @@ namespace Sarcasm.Parsing
                 return;
 
             astValueToParseTreeNode = new Dictionary<object, ParseTreeNode>();
-            parseTreeNodeToParent = new Dictionary<ParseTreeNode, ParseTreeNode>() { { parseTree.Root, null } };
+            parseTreeNodeToParent = new Dictionary<ParseTreeNode, ParseTreeNode>();
             decoratedComments = new HashSet<Token>();
             prevLine = null;
             currentLine = null;
 
+            // NOTE: there is no root if the parse was unsuccessful
             if (Root != null)
             {
+                parseTreeNodeToParent.Add(parseTree.Root, null);
                 StoreAstValueToParseTreeNodeRecursive(parseTree.Root, nodeIndex: 0, astValueParent: null);
 
                 // decorate comments at the end (Irony does not put these comments into the parse tree)
@@ -349,7 +351,15 @@ namespace Sarcasm.Parsing
         {
         }
 
-        public new TRoot RootAstValue { get { return (TRoot)base.RootAstValue; } }
+        // NOTE: there is no AST if the parse was unsuccessful, and null cannot be returned as TRoot if it is a (non-nullable) value type
+        public new TRoot RootAstValue =>
+            base.RootAstValue is { } rootAstValue
+                ? (TRoot)rootAstValue
+                : default(TRoot) == null
+                    ? default
+                    : throw new InvalidOperationException(
+                        string.Format("The parse tree has no root AST value (e.g. because of an unsuccessful parse), therefore it cannot be returned as a value of type '{0}'", typeof(TRoot).FullName)
+                    );
 
         public static explicit operator ParseTree<TRoot>(Irony.Parsing.ParseTree parseTree)
         {

@@ -99,5 +99,47 @@ namespace Sarcasm.UnitTest
         {
             return ParseTextAndCheckTS(root, sourceText, parseFileName).RootAstValue.ToJson();
         }
+
+        #region Unsuccessful parse (there is no parse tree root, thus there should not be an AST either)
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_SyntaxError_RootAstValueIsNull()
+        {
+            var parseTree = parser.Parse("this is not a program");
+
+            Assert.IsTrue(parseTree.HasErrors(), "The parse should have been unsuccessful");
+            Assert.AreEqual(ParseTreeStatus.Error, parseTree.Status);
+            Assert.IsNull(parseTree.Root);
+            Assert.IsNull(parseTree.RootAstValue);
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_SyntaxError_RootAstValueIsNull_Typeless()
+        {
+            var parseTree = parser.Parse("this is not a program", (NonTerminal)B.Program);
+
+            Assert.IsTrue(parseTree.HasErrors(), "The parse should have been unsuccessful");
+            Assert.AreEqual(ParseTreeStatus.Error, parseTree.Status);
+            Assert.IsNull(parseTree.Root);
+            Assert.IsNull(parseTree.RootAstValue);
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_SyntaxError_RootAstValueThrows_ValueType()
+        {
+            var parseTree = parser.Parse("this is not an operator", B.BinaryOperator);
+
+            Assert.IsTrue(parseTree.HasErrors(), "The parse should have been unsuccessful");
+            Assert.AreEqual(ParseTreeStatus.Error, parseTree.Status);
+            Assert.IsNull(parseTree.Root);
+
+            // NOTE: the root is an enum, so the missing AST cannot be returned as null
+            Assert.ThrowsException<InvalidOperationException>(() => parseTree.RootAstValue);
+        }
+
+        #endregion
     }
 }
