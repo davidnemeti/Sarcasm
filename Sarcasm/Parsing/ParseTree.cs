@@ -132,10 +132,13 @@ namespace Sarcasm.Parsing
 
                 var lastNonCommentToken = Tokens
                     .ReverseOptimized()
-                    .First(token => token.Terminal != token.Terminal.Grammar.Eof && !(token.Terminal is CommentTerminal));
+                    .FirstOrDefault(token => token.Terminal != token.Terminal.Grammar.Eof && !(token.Terminal is CommentTerminal));
+
+                // NOTE: there is no such token if the source has no content (it is empty, or it has nothing but comments), then we count from the beginning of the source
+                int lastNonCommentLineIndex = lastNonCommentToken != null ? lastNonCommentToken.Location.Line : 0;
 
                 foreach (Token commentAtTheEnd in commentsAtTheEnd.Reverse())
-                    AddCommentToRightOfAstValue(parseTree.Root, commentAtTheEnd, lineIndexDistanceFromOwnerExplicit: Math.Abs(commentAtTheEnd.Location.Line - lastNonCommentToken.Location.Line));
+                    AddCommentToRightOfAstValue(parseTree.Root, commentAtTheEnd, lineIndexDistanceFromOwnerExplicit: Math.Abs(commentAtTheEnd.Location.Line - lastNonCommentLineIndex));
             }
         }
 

@@ -24,6 +24,7 @@ extern alias globalMiniPL;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Irony.Parsing;
+using Sarcasm.DomainCore;
 using Sarcasm.GrammarAst;
 
 namespace Sarcasm.UnitTest
@@ -138,6 +139,61 @@ namespace Sarcasm.UnitTest
 
             // NOTE: the root is an enum, so the missing AST cannot be returned as null
             Assert.ThrowsException<InvalidOperationException>(() => parseTree.RootAstValue);
+        }
+
+        #endregion
+
+        #region Source without any content (it can be parsed successfully if the root is nullable)
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_EmptySource_RootAstValueIsEmpty()
+        {
+            foreach (string sourceText in new[] { string.Empty, " \n " })
+            {
+                var parseTree = parser.Parse(sourceText, GetNullableListAsRoot());
+
+                Assert.IsFalse(parseTree.HasErrors(), "The parse should have been successful");
+                Assert.AreEqual(ParseTreeStatus.Parsed, parseTree.Status);
+
+                var rootAstValue = (System.Collections.IEnumerable)parseTree.RootAstValue;
+
+                Assert.IsNotNull(rootAstValue);
+                Assert.IsFalse(rootAstValue.Cast<object>().Any(), "The list should be empty");
+            }
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_CommentOnlySource_RootAstValueIsEmptyWithComment()
+        {
+            var parseTree = parser.Parse("\n(@ nothing but a comment @)", GetNullableListAsRoot());
+
+            Assert.IsFalse(parseTree.HasErrors(), "The parse should have been successful");
+            Assert.AreEqual(ParseTreeStatus.Parsed, parseTree.Status);
+
+            var rootAstValue = (System.Collections.IEnumerable)parseTree.RootAstValue;
+
+            Assert.IsNotNull(rootAstValue);
+            Assert.IsFalse(rootAstValue.Cast<object>().Any(), "The list should be empty");
+
+            var comments = rootAstValue.GetComments();
+
+            Assert.IsNotNull(comments, "The comment should have been attached to the AST value of the root");
+            Assert.AreEqual(0, comments.Left.Count);
+            Assert.AreEqual(1, comments.Right.Count);
+            Assert.AreEqual("nothing but a comment", comments.Right[0].TextLines.Single().Trim());
+            Assert.AreEqual(1, comments.Right[0].LineIndexDistanceFromOwner, "The comment is in the second line of the source");
+        }
+
+        /// <summary>
+        /// Gets a list of the grammar which can be empty, so that an empty source can be parsed with it as the root.
+        /// </summary>
+        private static NonTerminal GetNullableListAsRoot()
+        {
+            return parser.GetMainParser().Language.GrammarData.NonTerminals
+                .OfType<BnfiTermCollection>()
+                .First(bnfiTermCollection => bnfiTermCollection.Flags.IsSet(TermFlags.IsNullable));
         }
 
         #endregion
