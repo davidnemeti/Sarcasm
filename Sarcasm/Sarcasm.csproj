@@ -1,11 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net48;net6.0</TargetFrameworks>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
     <RootNamespace>Sarcasm</RootNamespace>
     <AssemblyName>Sarcasm</AssemblyName>
     <Description>SDK for creating typesafe and typeless domain bound grammar and using the general unparser</Description>
-    <Version>4.2.0</Version>
+    <Version>4.3.0</Version>
     <Authors>Dávid Németi</Authors>
     <PackageTags>Parser;Unparser;Grammar;AST;DomainBinding;Typesafety;CompileTimeSafety</PackageTags>
     <PackageLicenseExpression>LGPL-3.0-only</PackageLicenseExpression>

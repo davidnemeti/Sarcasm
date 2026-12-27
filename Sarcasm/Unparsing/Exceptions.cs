@@ -24,6 +24,9 @@ using System.Runtime.Serialization;
 
 namespace Sarcasm.Unparsing
 {
+    // NOTE: formatter-based serialization is obsolete since .NET 8 (SYSLIB0051), but it is still needed on .NET Framework
+    // (e.g. for exceptions crossing AppDomain boundaries), so the serialization members are kept, and are marked as obsolete on .NET 8+
+
     [Serializable]
     public class UnparserInitializationException : Exception
     {
@@ -36,6 +39,9 @@ namespace Sarcasm.Unparsing
         {
         }
 
+#if NET8_0_OR_GREATER
+        [Obsolete(DiagnosticId = "SYSLIB0051")]
+#endif
         protected UnparserInitializationException(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {
@@ -54,6 +60,9 @@ namespace Sarcasm.Unparsing
         {
         }
 
+#if NET8_0_OR_GREATER
+        [Obsolete(DiagnosticId = "SYSLIB0051")]
+#endif
         protected UnparseException(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {
@@ -72,6 +81,9 @@ namespace Sarcasm.Unparsing
         {
         }
 
+#if NET8_0_OR_GREATER
+        [Obsolete(DiagnosticId = "SYSLIB0051")]
+#endif
         protected NonCalculatedException(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {
@@ -90,6 +102,9 @@ namespace Sarcasm.Unparsing
         {
         }
 
+#if NET8_0_OR_GREATER
+        [Obsolete(DiagnosticId = "SYSLIB0051")]
+#endif
         protected ThrownOutException(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

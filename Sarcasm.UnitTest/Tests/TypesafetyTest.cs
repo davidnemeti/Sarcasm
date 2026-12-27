@@ -387,7 +387,8 @@ namespace Sarcasm.UnitTest
             var references = new MetadataReference[]
             {
                 MetadataReference.CreateFromFile(typeof(System.Object).Assembly.Location),
-                MetadataReference.CreateFromFile(Assembly.Load("netstandard").Location),
+                // NOTE: the full name is needed, because .NET Framework does not look for a partially named assembly in the GAC
+                MetadataReference.CreateFromFile(Assembly.Load("netstandard, Version=2.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51").Location),
 #if NET48
                 MetadataReference.CreateFromFile(typeof(System.Linq.Enumerable).Assembly.Location),
 #else

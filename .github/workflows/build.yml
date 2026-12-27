@@ -19,14 +19,14 @@ on:
 jobs:
   build:
 
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v7
     - name: Setup .NET
-      uses: actions/setup-dotnet@v3
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 6.0.x
+        dotnet-version: 8.0.x
     - name: Restore dependencies
       run: dotnet restore
     - name: Build
@@ -35,4 +35,4 @@ jobs:
       run: dotnet test --no-build --verbosity normal --configuration Release
     - name: Publish NuGet package to nuget.org
       if: ${{ inputs.publish_nuget }}
-      run: dotnet nuget push "./Sarcasm/bin/Release/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ secrets.NUGET_ORG_API_KEY }}
+      run: dotnet nuget push ".\Sarcasm\bin\Release\*.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ secrets.NUGET_ORG_API_KEY }}

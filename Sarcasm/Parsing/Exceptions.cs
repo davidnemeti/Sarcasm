@@ -28,6 +28,9 @@ using System.Runtime.Serialization;
 
 namespace Sarcasm.Parsing
 {
+    // NOTE: formatter-based serialization is obsolete since .NET 8 (SYSLIB0051), but it is still needed on .NET Framework
+    // (e.g. for exceptions crossing AppDomain boundaries), so the serialization members are kept, and are marked as obsolete on .NET 8+
+
     [Serializable]
     public class AstException : Exception
     {
@@ -40,6 +43,9 @@ namespace Sarcasm.Parsing
         {
         }
 
+#if NET8_0_OR_GREATER
+        [Obsolete(DiagnosticId = "SYSLIB0051")]
+#endif
         protected AstException(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {
@@ -65,6 +71,9 @@ namespace Sarcasm.Parsing
         {
         }
 
+#if NET8_0_OR_GREATER
+        [Obsolete(DiagnosticId = "SYSLIB0051")]
+#endif
         protected FatalAstException(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {
@@ -75,6 +84,9 @@ namespace Sarcasm.Parsing
                 );
         }
 
+#if NET8_0_OR_GREATER
+        [Obsolete(DiagnosticId = "SYSLIB0051")]
+#endif
         public override void GetObjectData(SerializationInfo info, StreamingContext context)
         {
             base.GetObjectData(info, context);
