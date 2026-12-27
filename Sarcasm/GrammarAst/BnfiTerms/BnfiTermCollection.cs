@@ -408,6 +408,7 @@ namespace Sarcasm.GrammarAst
 
         protected static BnfiTermCollection _MakePlusRule(BnfiTermCollection bnfiTermCollection, BnfTerm delimiter, BnfTerm element)
         {
+            element = bnfiTermCollection.EmbedElementIntoNonTerminalIfNeeded(element);
             bnfiTermCollection.SetState(ListKind.Plus, element, delimiter);
             Irony.Parsing.Grammar.CurrentGrammar.MakePlusRule(bnfiTermCollection, delimiter, element);
             bnfiTermCollection.CheckAfterRuleHasBeenSetThatChildrenAreNotContracted();
@@ -416,10 +417,48 @@ namespace Sarcasm.GrammarAst
 
         protected static BnfiTermCollection _MakeStarRule(BnfiTermCollection bnfiTermCollection, BnfTerm delimiter, BnfTerm element)
         {
+            element = bnfiTermCollection.EmbedElementIntoNonTerminalIfNeeded(element);
             bnfiTermCollection.SetState(ListKind.Star, element, delimiter);
             Irony.Parsing.Grammar.CurrentGrammar.MakeStarRule(bnfiTermCollection, delimiter, element);
             bnfiTermCollection.CheckAfterRuleHasBeenSetThatChildrenAreNotContracted();
             return bnfiTermCollection;
+        }
+
+        /// <summary>
+        /// Irony can handle only one single bnfterm as the element of a list. If the element was an inline expression consisting of several bnfterms
+        /// (e.g. LEFT_PAREN + Expression + RIGHT_PAREN), then Irony would merge its bnfterms into the rule of the list, and it would put only
+        /// the last bnfterm of each further element into the parse tree (see ReduceListBuilderParserAction), thus every element but the first one
+        /// would be lost silently. (An expression with alternatives would become a plain Irony nonterminal which cannot have an ast value.)
+        /// </summary>
+        /// <remarks>
+        /// To avoid this we embed such an expression into an unnamed nonterminal, and this nonterminal becomes the element of the list.
+        /// This is the very same as if a named nonterminal was created manually for the expression, and it was used as the element of the list.
+        /// </remarks>
+        private BnfTerm EmbedElementIntoNonTerminalIfNeeded(BnfTerm element)
+        {
+            if (element is not BnfExpression elementExpression)
+                return element;
+
+            var bnfTermsOfAlternatives = elementExpression.GetBnfTermsList().ToList();
+
+            if (bnfTermsOfAlternatives.Count == 1 && bnfTermsOfAlternatives[0].Count == 1)
+                return element;
+
+            var bnfTermsWithAst = bnfTermsOfAlternatives
+                .SelectMany(bnfTerms => bnfTerms)
+                .Where(bnfTerm => bnfTerm is not GrammarHint && !bnfTerm.Flags.IsSet(TermFlags.NoAstNode))
+                .ToList();
+
+            if (bnfTermsWithAst.Count == 0)
+                return element;
+
+            // NOTE: the kind of the nonterminal corresponds to the kind of the BnfiExpression that the typesafe operators would create for the expression
+            if (bnfTermsWithAst.Any(bnfTerm => bnfTerm is Member))
+                return new BnfiTermRecordTL(domainElementType) { Rule = (BnfiExpressionRecordTL)elementExpression };
+            else if (bnfTermsWithAst.All(bnfTerm => bnfTerm is BnfiTermConversion))
+                return new BnfiTermConversionTL(domainElementType) { RuleRaw = elementExpression };
+            else
+                return new BnfiTermChoiceTL(domainElementType) { RuleRaw = elementExpression };
         }
 
         protected void SetState(ListKind listKind, BnfTerm element, BnfTerm delimiter)
