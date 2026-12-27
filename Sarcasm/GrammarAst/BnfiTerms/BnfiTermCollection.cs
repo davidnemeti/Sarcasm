@@ -434,32 +434,8 @@ namespace Sarcasm.GrammarAst
         /// To avoid this we embed such an expression into an unnamed nonterminal, and this nonterminal becomes the element of the list.
         /// This is the very same as if a named nonterminal was created manually for the expression, and it was used as the element of the list.
         /// </remarks>
-        private BnfTerm EmbedElementIntoNonTerminalIfNeeded(BnfTerm element)
-        {
-            if (element is not BnfExpression elementExpression)
-                return element;
-
-            var bnfTermsOfAlternatives = elementExpression.GetBnfTermsList().ToList();
-
-            if (bnfTermsOfAlternatives.Count == 1 && bnfTermsOfAlternatives[0].Count == 1)
-                return element;
-
-            var bnfTermsWithAst = bnfTermsOfAlternatives
-                .SelectMany(bnfTerms => bnfTerms)
-                .Where(bnfTerm => bnfTerm is not GrammarHint && !bnfTerm.Flags.IsSet(TermFlags.NoAstNode))
-                .ToList();
-
-            if (bnfTermsWithAst.Count == 0)
-                return element;
-
-            // NOTE: the kind of the nonterminal corresponds to the kind of the BnfiExpression that the typesafe operators would create for the expression
-            if (bnfTermsWithAst.Any(bnfTerm => bnfTerm is Member))
-                return new BnfiTermRecordTL(domainElementType) { Rule = (BnfiExpressionRecordTL)elementExpression };
-            else if (bnfTermsWithAst.All(bnfTerm => bnfTerm is BnfiTermConversion))
-                return new BnfiTermConversionTL(domainElementType) { RuleRaw = elementExpression };
-            else
-                return new BnfiTermChoiceTL(domainElementType) { RuleRaw = elementExpression };
-        }
+        private BnfTerm EmbedElementIntoNonTerminalIfNeeded(BnfTerm element) =>
+            GrammarHelper.EmbedIntoNonTerminalIfNeeded(element, domainElementType);
 
         protected void SetState(ListKind listKind, BnfTerm element, BnfTerm delimiter)
         {

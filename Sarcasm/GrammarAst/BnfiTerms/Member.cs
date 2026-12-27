@@ -38,7 +38,14 @@ namespace Sarcasm.GrammarAst
             : base(name: string.Format("{0}.{1}", GrammarHelper.TypeNameWithDeclaringTypes(memberInfo.DeclaringType), memberInfo.Name.ToLower()))
         {
             this.MemberInfo = memberInfo;
-            this.BnfTerm = bnfTerm;
+
+            /*
+             * NOTE: The bnfterm of a member will be put into the rule of the record as it is. If it was an inline expression consisting of
+             * several bnfterms (e.g. LEFT_PAREN + Expression + RIGHT_PAREN), then it would be a nested expression inside the rule of the record,
+             * which would become a plain Irony nonterminal that cannot have an ast value. To avoid this we embed such an expression into
+             * an unnamed nonterminal, and this nonterminal becomes the bnfterm of the member.
+             * */
+            this.BnfTerm = GrammarHelper.EmbedIntoNonTerminalIfNeeded(bnfTerm, DomainType);
         }
 
         protected static Member<TDeclaringType> Bind<TDeclaringType, TMemberType>(Expression<Func<TDeclaringType, TMemberType>> exprForFieldOrPropertyAccess, BnfTerm bnfTerm)

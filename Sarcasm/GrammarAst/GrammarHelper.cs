@@ -523,6 +523,44 @@ namespace Sarcasm.GrammarAst
             nonTerminal.SetFlag(TermFlags.InheritPrecedence);
         }
 
+        /// <summary>
+        /// Makes one single bnfterm from an inline expression which consists of several bnfterms (e.g. LEFT_PAREN + Expression + RIGHT_PAREN)
+        /// by embedding the expression into an unnamed nonterminal. It is used where Irony can handle only one single bnfterm properly.
+        /// </summary>
+        /// <remarks>
+        /// This is the very same as if a named nonterminal was created manually for the expression, and it was used instead of the expression.
+        /// An expression is not embedded if none of its bnfterms has an ast value, since such an expression cannot lose any value.
+        /// </remarks>
+        /// <returns>
+        /// The nonterminal if the expression has been embedded, otherwise the single bnfterm (or the expression without ast value) itself.
+        /// </returns>
+        internal static BnfTerm EmbedIntoNonTerminalIfNeeded(BnfTerm bnfTerm, Type domainType)
+        {
+            if (bnfTerm is not BnfExpression expression)
+                return bnfTerm;
+
+            var bnfTermsOfAlternatives = expression.GetBnfTermsList().ToList();
+
+            if (bnfTermsOfAlternatives.Count == 1 && bnfTermsOfAlternatives[0].Count == 1)
+                return EmbedIntoNonTerminalIfNeeded(bnfTermsOfAlternatives[0][0], domainType);
+
+            var bnfTermsWithAst = bnfTermsOfAlternatives
+                .SelectMany(bnfTerms => bnfTerms)
+                .Where(childBnfTerm => childBnfTerm is not GrammarHint && !childBnfTerm.Flags.IsSet(TermFlags.NoAstNode))
+                .ToList();
+
+            if (bnfTermsWithAst.Count == 0)
+                return bnfTerm;
+
+            // NOTE: the kind of the nonterminal corresponds to the kind of the BnfiExpression that the typesafe operators would create for the expression
+            if (bnfTermsWithAst.Any(childBnfTerm => childBnfTerm is Member))
+                return new BnfiTermRecordTL(domainType) { Rule = (BnfiExpressionRecordTL)expression };
+            else if (bnfTermsWithAst.All(childBnfTerm => childBnfTerm is BnfiTermConversion))
+                return new BnfiTermConversionTL(domainType) { RuleRaw = expression };
+            else
+                return new BnfiTermChoiceTL(domainType) { RuleRaw = expression };
+        }
+
         internal static bool HasError(AstContext context)
         {
             return context.Messages.Any(message => message.Level.EqualToAny(ErrorLevel.Error, ErrorLevel.Warning));

@@ -194,6 +194,20 @@ namespace Sarcasm.UnitTest
         }
 
         /// <summary>
+        /// The expression consists of one single bnfterm, so that bnfterm becomes the element of the list.
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void InlineElement_OfOneSingleBnfTerm()
+        {
+            CheckBouquets(
+                ListKind.Star,
+                B => ((BnfiExpressionConversion<Reference<Flower>>)B.FlowerReference).StarList(B.COMMA).BindTo(B.Bouquet, t => t.Flowers),
+                B => B.FlowerReference.Rule = B.LEFT_ANGLE + B.FlowerByName() + B.RIGHT_ANGLE
+                );
+        }
+
+        /// <summary>
         /// The value is the last bnfterm of the expression. (Formerly this was the only form which was parsed well, but it was unparsed wrongly from right to left.)
         /// </summary>
         [TestMethod]
@@ -349,6 +363,9 @@ namespace Sarcasm.UnitTest
             public IList<Reference<Flower>> Flowers { get; set; }
             public IList<Flower> OwnFlowers { get; set; }
             public IList<RibbonColor> RibbonColors { get; set; }
+            public Reference<Flower> MainFlower { get; set; }
+            public Flower OwnMainFlower { get; set; }
+            public RibbonColor RibbonColor { get; set; }
         }
 
         public class BouquetDomain : Domain<Bouquet>
