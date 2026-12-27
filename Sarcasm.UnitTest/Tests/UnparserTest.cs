@@ -84,6 +84,23 @@ namespace Sarcasm.UnitTest
             Assert.AreEqual(expected: originalSourceText, actual: unparsedSourceText, message: string.Format("Original and unparsed text differs for file: '{0}'", parseFileName));
         }
 
+        /// <summary>
+        /// The AST value is unparsed with an inline expression (which puts the expression between parentheses) instead of a nonterminal.
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_WithInlineExpression_InBothDirections()
+        {
+            object expression = ParseTextAndCheckTS(B.Expression, "1 + 2").RootAstValue;
+            BnfExpression parenthesizedExpression = (BnfTerm)B.LEFT_PAREN + (BnfTerm)B.Expression + B.RIGHT_PAREN;
+
+            string unparsedLeftToRight = unparser.Unparse(expression, parenthesizedExpression, Unparser.Direction.LeftToRight).AsText(unparser);
+            string unparsedRightToLeft = unparser.Unparse(expression, parenthesizedExpression, Unparser.Direction.RightToLeft).Reverse().AsText(unparser);
+
+            Assert.AreEqual("(1 + 2)", unparsedLeftToRight, "Wrong text when unparsing from left to right");
+            Assert.AreEqual("(1 + 2)", unparsedRightToLeft, "Wrong text when unparsing from right to left");
+        }
+
         private class SpecialFormatter : globalMiniPL::MiniPL.Grammars.GrammarP.Formatter
         {
             public SpecialFormatter(globalMiniPL::MiniPL.Grammars.GrammarP grammar)

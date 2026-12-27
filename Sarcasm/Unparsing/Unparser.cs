@@ -913,7 +913,7 @@ namespace Sarcasm.Unparsing
                     {
                         var unparsableAstChildren = unparsable != null
                             ? unparsable.GetChildren(new ChildBnfTerms(childBnfTerms, childBnfTermsIndex), self.AstValue, direction)
-                            : GetChildrenForBnfExpression(new ChildBnfTerms(childBnfTerms, childBnfTermsIndex), self.AstValue, direction);
+                            : GetChildrenForBnfExpression(new ChildBnfTerms(childBnfTerms, childBnfTermsIndex), self.AstValue);
 
                         Children children = new Children(unparsableAstChildren, childBnfTermsIndex);
 
@@ -928,14 +928,10 @@ namespace Sarcasm.Unparsing
                 .MaxItem(childrenWithPriority => childrenWithPriority.Priority);
         }
 
-        private IEnumerable<UnparsableAst> GetChildrenForBnfExpression(Unparser.ChildBnfTerms childBnfTerms, object astValue, Unparser.Direction direction)
+        private IEnumerable<UnparsableAst> GetChildrenForBnfExpression(Unparser.ChildBnfTerms childBnfTerms, object astValue)
         {
-            var unparsableAstChildren = childBnfTerms.Select(childBnfTerm => new UnparsableAst(childBnfTerm, astValue));
-
-            if (direction == Unparser.Direction.RightToLeft)
-                unparsableAstChildren = unparsableAstChildren.Reverse();
-
-            return unparsableAstChildren;
+            // NOTE: childBnfTerms are already in the order of the direction (see GetChildBnfTermLists), so they must not be reversed here
+            return childBnfTerms.Select(childBnfTerm => new UnparsableAst(childBnfTerm, astValue));
         }
 
         private Priority GetChildrenPriority(UnparsableAst self, Unparser.Children children, int childrenIndex)
@@ -952,10 +948,10 @@ namespace Sarcasm.Unparsing
             else if (unparsable != null)
                 return new Priority(PriorityKind.System, unparsable.GetChildrenPriority(this, self.AstValue, children, direction));
             else
-                return new Priority(PriorityKind.System, GetChildrenPriorityForBnfExpression(self.AstValue, children, direction));
+                return new Priority(PriorityKind.System, GetChildrenPriorityForBnfExpression(self.AstValue, children));
         }
 
-        private int? GetChildrenPriorityForBnfExpression(object astValue, Children children, Unparser.Direction direction)
+        private int? GetChildrenPriorityForBnfExpression(object astValue, Children children)
         {
             return children.SumIncludingNullValues(child => ((IUnparser)this).GetPriority(child));
         }
