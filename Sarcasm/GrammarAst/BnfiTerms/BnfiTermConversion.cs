@@ -422,16 +422,18 @@ namespace Sarcasm.GrammarAst
         /// Gets the bnfterm of the value to be converted. A conversion can handle only one alternative properly: if the bnfterm was an inline expression
         /// with alternatives (e.g. RED | WHITE | YELLOW), then an optional conversion would have it as a nested expression inside its rule, which would
         /// become a plain Irony nonterminal that cannot have an ast value, while a non-optional conversion could not choose the proper alternative
-        /// when unparsing.
+        /// when unparsing. Likewise, if the bnfterm was a bound member (or an inline expression with a bound member), then the member would get into
+        /// the rule of the conversion as it is, although a member can be used only inside the rule of a record.
         /// </summary>
         /// <remarks>
-        /// To avoid this we embed such an expression into an unnamed nonterminal, and this nonterminal becomes the bnfterm of the conversion.
+        /// To avoid these we embed such a bnfterm into an unnamed nonterminal, and this nonterminal becomes the bnfterm of the conversion.
         /// This is the very same as if a named nonterminal was created manually for the expression, and it was converted instead of the expression.
+        /// A plain sequence of bnfterms (e.g. ELSE + Statement) is not embedded, because the conversion merges its bnfterms into its own rule.
+        /// This is essential for an optional conversion: its PreferShiftHere hint would have no effect in front of a nonterminal
+        /// (e.g. the conflict of the dangling else would remain unresolved).
         /// </remarks>
         private static BnfTerm GetBnfTermToConvert(IBnfiTerm bnfiTerm, Type domainType) =>
-            bnfiTerm.AsBnfTerm() is BnfExpression expression && expression.GetBnfTermsList().Count() > 1
-                ? GrammarHelper.EmbedIntoNonTerminalIfNeeded(expression, domainType)
-                : bnfiTerm.AsBnfTerm();
+            GrammarHelper.EmbedIntoNonTerminalIfNeeded(bnfiTerm.AsBnfTerm(), domainType, embedSequence: false);
 
         protected static ValueIntroducer<TDOut> ConvertValueConverterToValueIntroducer<TDIn, TDOut>(ValueConverter<TDIn, TDOut> valueConverter)
         {

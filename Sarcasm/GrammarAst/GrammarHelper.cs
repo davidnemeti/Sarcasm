@@ -532,10 +532,16 @@ namespace Sarcasm.GrammarAst
         /// An expression is not embedded if none of its bnfterms has an ast value, since such an expression cannot lose any value.
         /// A bound member is embedded even if it stands alone, because a member can be used only inside the rule of a record.
         /// </remarks>
+        /// <param name="bnfTerm">The bnfterm or the inline expression.</param>
+        /// <param name="domainType">The domain type of the nonterminal, if the nonterminal needs to be created.</param>
+        /// <param name="embedSequence">
+        /// Indicates whether an expression which is a plain sequence of bnfterms (i.e. it has neither alternatives nor a bound member) should be embedded as well.
+        /// It should be false if the caller can merge the bnfterms of a sequence into its own rule.
+        /// </param>
         /// <returns>
-        /// The nonterminal if the expression has been embedded, otherwise the single bnfterm (or the expression without ast value) itself.
+        /// The nonterminal if the expression has been embedded, otherwise the single bnfterm (or the expression that has not been embedded) itself.
         /// </returns>
-        internal static BnfTerm EmbedIntoNonTerminalIfNeeded(BnfTerm bnfTerm, Type domainType)
+        internal static BnfTerm EmbedIntoNonTerminalIfNeeded(BnfTerm bnfTerm, Type domainType, bool embedSequence = true)
         {
             if (bnfTerm is Member member)
                 return new BnfiTermRecordTL(domainType) { Rule = member };
@@ -546,7 +552,7 @@ namespace Sarcasm.GrammarAst
             var bnfTermsOfAlternatives = expression.GetBnfTermsList().ToList();
 
             if (bnfTermsOfAlternatives.Count == 1 && bnfTermsOfAlternatives[0].Count == 1)
-                return EmbedIntoNonTerminalIfNeeded(bnfTermsOfAlternatives[0][0], domainType);
+                return EmbedIntoNonTerminalIfNeeded(bnfTermsOfAlternatives[0][0], domainType, embedSequence);
 
             var bnfTermsWithAst = bnfTermsOfAlternatives
                 .SelectMany(bnfTerms => bnfTerms)
@@ -556,8 +562,14 @@ namespace Sarcasm.GrammarAst
             if (bnfTermsWithAst.Count == 0)
                 return bnfTerm;
 
+            bool hasMember = bnfTermsWithAst.Any(childBnfTerm => childBnfTerm is Member);
+            bool isSequence = bnfTermsOfAlternatives.Count == 1 && !hasMember;
+
+            if (isSequence && !embedSequence)
+                return bnfTerm;
+
             // NOTE: the kind of the nonterminal corresponds to the kind of the BnfiExpression that the typesafe operators would create for the expression
-            if (bnfTermsWithAst.Any(childBnfTerm => childBnfTerm is Member))
+            if (hasMember)
                 return new BnfiTermRecordTL(domainType) { Rule = (BnfiExpressionRecordTL)expression };
             else if (bnfTermsWithAst.All(childBnfTerm => childBnfTerm is BnfiTermConversion))
                 return new BnfiTermConversionTL(domainType) { RuleRaw = expression };
