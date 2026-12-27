@@ -405,6 +405,7 @@ namespace Sarcasm.UnitTest
                 public readonly BnfiTermRecord<Flower> Flower = new BnfiTermRecord<Flower>();
                 public readonly BnfiTermConversion<Reference<Flower>> FlowerReference = new BnfiTermConversion<Reference<Flower>>();
                 public readonly BnfiTermCollection<List<Reference<Flower>>, Reference<Flower>> FlowerReferences = new BnfiTermCollection<List<Reference<Flower>>, Reference<Flower>>();
+                public readonly BnfiTermConversion<RibbonColor> AnyRibbonColor = new BnfiTermConversion<RibbonColor>();
 
                 public readonly BnfiTermKeyTerm BOUQUET;
                 public readonly BnfiTermKeyTerm COLON;

@@ -190,7 +190,7 @@ namespace Sarcasm.UnitTest
         /// <param name="setExtraRules">Sets the rules of the further nonterminals, if there are any.</param>
         /// <param name="valueText">The value in the source text.</param>
         /// <param name="expectedValue">The expected text of the parsed value.</param>
-        private static void CheckBouquet(
+        internal static void CheckBouquet(
             Func<BouquetGrammar.BnfTerms, Member<Bouquet>> bindValue,
             Func<Bouquet, string> getValue,
             Action<BouquetGrammar.BnfTerms> setExtraRules = null,
@@ -206,7 +206,7 @@ namespace Sarcasm.UnitTest
             Assert.IsTrue(bouquetParser.GrammarErrorLevel <= GrammarErrorLevel.Info, "Grammar error(s):\n{0}", string.Join("\n", bouquetParser.GrammarErrors));
 
             // NOTE: this is the very same format that the default formatter of the unparser produces (the utokens are separated by a single space)
-            string sourceText = string.Format("bouquet Spring : {0}", valueText);
+            string sourceText = string.Format("bouquet Spring : {0}", valueText).TrimEnd();
 
             // 3. parsing with AST creation
             ParseTree<Bouquet> parseTree = bouquetParser.Parse(sourceText);

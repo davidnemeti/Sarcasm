@@ -248,7 +248,7 @@ namespace Sarcasm.GrammarAst
         {
             return new BnfiTermConversionTL(
                 domainType,
-                bnfiTerm.AsBnfTerm(),
+                GetBnfTermToConvert(bnfiTerm, typeof(object)),
                 ConvertValueConverterToValueIntroducer(valueConverter),
                 inverseValueConverterForUnparse,
                 defaultValue: null,
@@ -267,7 +267,7 @@ namespace Sarcasm.GrammarAst
         public static BnfiTermConversion<TDOut> Convert<TDOut>(IBnfiTermTL bnfiTerm, ValueConverter<object, TDOut> valueConverter, ValueConverter<TDOut, object> inverseValueConverterForUnparse)
         {
             return new BnfiTermConversion<TDOut>(
-                bnfiTerm.AsBnfTerm(),
+                GetBnfTermToConvert(bnfiTerm, typeof(object)),
                 ConvertValueConverterToValueIntroducer(valueConverter),
                 inverseValueConverterForUnparse,
                 defaultValue: default(TDOut),
@@ -286,7 +286,7 @@ namespace Sarcasm.GrammarAst
         public static BnfiTermConversion<TDOut> Convert<TDIn, TDOut>(IBnfiTerm<TDIn> bnfiTerm, ValueConverter<TDIn, TDOut> valueConverter, ValueConverter<TDOut, TDIn> inverseValueConverterForUnparse)
         {
             return new BnfiTermConversion<TDOut>(
-                bnfiTerm.AsBnfTerm(),
+                GetBnfTermToConvert(bnfiTerm, typeof(TDIn)),
                 ConvertValueConverterToValueIntroducer(valueConverter),
                 CastValueConverter<TDOut, TDIn, TDOut, object>(inverseValueConverterForUnparse),
                 defaultValue: default(TDOut),
@@ -390,7 +390,7 @@ namespace Sarcasm.GrammarAst
             ValueConverter<TDOut, TDIn> inverseValueConverterForUnparse, TDOut defaultValue = default(TDOut))
         {
             return new BnfiTermConversion<TDOut>(
-                bnfiTerm.AsBnfTerm(),
+                GetBnfTermToConvert(bnfiTerm, typeof(TDIn)),
                 ConvertValueConverterToValueIntroducerOpt(valueConverter, defaultValue),
                 CastValueConverter<TDOut, TDIn, TDOut, object>(inverseValueConverterForUnparse),
                 defaultValue: defaultValue,
@@ -417,6 +417,21 @@ namespace Sarcasm.GrammarAst
         #endregion
 
         #region Helpers for Convert and ConvertOpt
+
+        /// <summary>
+        /// Gets the bnfterm of the value to be converted. A conversion can handle only one alternative properly: if the bnfterm was an inline expression
+        /// with alternatives (e.g. RED | WHITE | YELLOW), then an optional conversion would have it as a nested expression inside its rule, which would
+        /// become a plain Irony nonterminal that cannot have an ast value, while a non-optional conversion could not choose the proper alternative
+        /// when unparsing.
+        /// </summary>
+        /// <remarks>
+        /// To avoid this we embed such an expression into an unnamed nonterminal, and this nonterminal becomes the bnfterm of the conversion.
+        /// This is the very same as if a named nonterminal was created manually for the expression, and it was converted instead of the expression.
+        /// </remarks>
+        private static BnfTerm GetBnfTermToConvert(IBnfiTerm bnfiTerm, Type domainType) =>
+            bnfiTerm.AsBnfTerm() is BnfExpression expression && expression.GetBnfTermsList().Count() > 1
+                ? GrammarHelper.EmbedIntoNonTerminalIfNeeded(expression, domainType)
+                : bnfiTerm.AsBnfTerm();
 
         protected static ValueIntroducer<TDOut> ConvertValueConverterToValueIntroducer<TDIn, TDOut>(ValueConverter<TDIn, TDOut> valueConverter)
         {
