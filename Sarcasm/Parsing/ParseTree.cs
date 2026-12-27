@@ -182,7 +182,7 @@ namespace Sarcasm.Parsing
                         continue;
                     }
 
-                    if (isTextInLineAtLeftOfComment && currentLine != null && comment.Location.Line == currentLine.Span.Location.Line && currentLine.AstNode != null)
+                    if (isTextInLineAtLeftOfComment && currentLine != null && comment.Location.Line == currentLine.Span.Location.Line && HasAstValue(currentLine))
                     {
                         /*
                          * The comment belongs to the previous node (they are in the same line).
@@ -194,7 +194,7 @@ namespace Sarcasm.Parsing
 
                         AddCommentToRightOfAstValue(currentLine, comment);
                     }
-                    else if (isTextInLineAtLeftOfComment && prevLine != null && comment.Location.Line == prevLine.Span.Location.Line && prevLine.AstNode != null)
+                    else if (isTextInLineAtLeftOfComment && prevLine != null && comment.Location.Line == prevLine.Span.Location.Line && HasAstValue(prevLine))
                     {
                         /*
                          * The comment belongs to the previous node (they are in the same line).
@@ -205,7 +205,7 @@ namespace Sarcasm.Parsing
 
                         AddCommentToRightOfAstValue(prevLine, comment);
                     }
-                    else if (currentNode.AstNode != null)
+                    else if (HasAstValue(currentNode))
                         AddCommentToLeftOfAstValue(currentNode, comment);         // the comment belongs to this node
 
                     else if (nodeIndex > 0)
@@ -248,6 +248,9 @@ namespace Sarcasm.Parsing
             return position <= 0 || this.SourceText.Substring(position, newLine.Length) == newLine || this.SourceText[position].EqualToAny('\n', '\r');
         }
 
+        // NOTE: a node can have an AST node without having an AST value: a null AST value is wrapped into an AstNodeWrapper as well
+        private static bool HasAstValue(ParseTreeNode parseTreeNode) => GrammarHelper.AstNodeToValue(parseTreeNode.AstNode) != null;
+
         private void AddCommentToLeftOfAstValue(ParseTreeNode owner, Token comment, int? lineIndexDistanceFromOwnerExplicit = null)
         {
             AddCommentToSideOfAstValue(owner, comment, CommentPlacement.OwnerLeft, lineIndexDistanceFromOwnerExplicit);
@@ -260,9 +263,14 @@ namespace Sarcasm.Parsing
 
         private void AddCommentToSideOfAstValue(ParseTreeNode owner, Token comment, CommentPlacement commentPlacement, int? lineIndexDistanceFromOwnerExplicit)
         {
-            // first we calculate the lineIndexDistanceFromOwner, then we find a proper node with a non-null astNode to decorate (it can be in another line)
+            // first we calculate the lineIndexDistanceFromOwner, then we find a proper node with an AST value to decorate (it can be in another line)
             int lineIndexDistanceFromOwner = lineIndexDistanceFromOwnerExplicit ?? Math.Abs(comment.Location.Line - owner.Span.Location.Line);
-            owner = Util.Recurse(owner, GetParent).First(_parseTreeNode => _parseTreeNode.AstNode != null);
+            owner = Util.RecurseStopBeforeNull(owner, GetParent).FirstOrDefault(HasAstValue);
+
+            // NOTE: there is no AST value at all to decorate e.g. if the AST creation is turned off
+            if (owner == null)
+                return;
+
             object astValue = GrammarHelper.AstNodeToValue(owner.AstNode);
 
             Comments domainComments = astValue.GetComments();

@@ -143,6 +143,56 @@ namespace Sarcasm.UnitTest
 
         #endregion
 
+        #region Comment which cannot be attached to the nearest AST value
+
+        // NOTE: the function has no return type, so the comment follows a bnfterm that has null as its AST value in the very same line
+        private const string sourceTextWithCommentAfterMissingReturnType =
+            "program HelloWorld\n" +
+            "\n" +
+            "function Foo() (@ comment @) begin\n" +
+            "    return 0;\n" +
+            "end\n" +
+            "\n" +
+            "begin\n" +
+            "    WriteLn(1);\n" +
+            "end.";
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_CommentAfterNullAstValue_IsAttachedToParent()
+        {
+            var parseTree = parser.Parse(sourceTextWithCommentAfterMissingReturnType);
+
+            Assert.IsFalse(parseTree.HasErrors(), "The parse should have been successful");
+
+            var function = parseTree.RootAstValue.Functions.Single();
+
+            Assert.IsNull(function.ReturnType);
+
+            var comments = function.GetComments();
+
+            Assert.IsNotNull(comments, "The comment should have been attached to the function");
+            Assert.AreEqual(0, comments.Left.Count);
+            Assert.AreEqual(1, comments.Right.Count);
+            Assert.AreEqual("comment", comments.Right[0].TextLines.Single().Trim());
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_CommentWithoutAst_IsOmitted()
+        {
+            var grammarWithoutAst = new globalMiniPL::MiniPL.Grammars.GrammarP() { AstCreation = AstCreation.NoAst };
+            var parserWithoutAst = Sarcasm.Parsing.MultiParser.Create(grammarWithoutAst);
+
+            var parseTree = parserWithoutAst.Parse(sourceTextWithCommentAfterMissingReturnType);
+
+            Assert.IsFalse(parseTree.HasErrors(), "The parse should have been successful");
+            Assert.IsNotNull(parseTree.Root);
+            Assert.IsNull(parseTree.RootAstValue, "There should not be an AST if the AST creation is turned off");
+        }
+
+        #endregion
+
         #region Conversion of the parse tree
 
         [TestMethod]
