@@ -19,6 +19,7 @@ on:
 jobs:
   build:
     permissions:
+      contents: read
       id-token: write  # enable GitHub OIDC token issuance for this job
 
     runs-on: windows-latest
@@ -42,10 +43,11 @@ jobs:
 
     # Get a short-lived NuGet API key
     - name: NuGet login (OIDC → temp API key)
+      if: ${{ inputs.publish_nuget }}
       uses: NuGet/login@v1
       id: login
       with:
-        user: sarcasm-bot
+        user: david.nemeti
 
     - name: Publish NuGet package to nuget.org
       if: ${{ inputs.publish_nuget }}
