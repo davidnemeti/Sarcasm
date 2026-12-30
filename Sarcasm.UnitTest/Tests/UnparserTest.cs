@@ -85,6 +85,84 @@ namespace Sarcasm.UnitTest
         }
 
         /// <summary>
+        /// A number literal can consist of more than one utoken (the prefix of its base, the number itself, the suffix of its type).
+        /// These utokens should be in the same order in the text regardless of the direction of the unparse.
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_NumberLiteralsWithPrefixOrSuffix_InBothDirections()
+        {
+            const string sourceText = "#x1f + 2.5D * #b101 - #o17 + 3M";
+
+            unparser.Formatter = formatterDefault;
+            unparser.EnableParallelProcessing = false;
+
+            object expression = ParseTextAndCheck(B.Expression, sourceText).RootAstValue;
+
+            ReunparseCheck(B.Expression, expression, sourceText, "NumberLiteralsWithPrefixOrSuffix.expr", leftToRight: true);
+            ReunparseCheck(B.Expression, expression, sourceText, "NumberLiteralsWithPrefixOrSuffix.expr", leftToRight: false);
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_QuotedDataLiteralWithDifferentStartAndEndSymbols_InBothDirections()
+        {
+            UnparseLiteralCheck(
+                new QuotedValueLiteral("quoted", "<", ">", TypeCode.String),
+                "abc",
+                "<abc>",
+                Formatter.QuotedValueLiteralStartSymbol, Formatter.DataLiteralContent, Formatter.QuotedValueLiteralEndSymbol
+                );
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_DsvLiteralWithTerminator_InBothDirections()
+        {
+            UnparseLiteralCheck(
+                new DsvLiteral("dsv", TypeCode.String, ","),
+                "abc",
+                "abc,",
+                Formatter.DataLiteralContent, Formatter.DsvLiteralTerminator
+                );
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_StringLiteral_InBothDirections()
+        {
+            UnparseLiteralCheck(
+                new StringLiteral("string", "'"),
+                "abc",
+                "'abc'",
+                Formatter.StringLiteralStartSymbol, Formatter.StringLiteralContent, Formatter.StringLiteralEndSymbol
+                );
+        }
+
+        /// <summary>
+        /// A literal can consist of more than one utoken (e.g. start symbol, content, end symbol). These utokens (thus the text and
+        /// the discriminators as well) should be in the same order regardless of the direction of the unparse.
+        /// </summary>
+        private void UnparseLiteralCheck(Terminal literal, object astValue, string expectedText, params Discriminator[] expectedDiscriminators)
+        {
+            unparser.Formatter = formatterDefault;
+            unparser.EnableParallelProcessing = false;
+
+            foreach (Unparser.Direction direction in new[] { Unparser.Direction.LeftToRight, Unparser.Direction.RightToLeft })
+            {
+                List<Utoken> utokens = unparser.Unparse(astValue, literal, direction).ToList();
+
+                if (direction == Unparser.Direction.RightToLeft)
+                    utokens.Reverse();
+
+                List<Discriminator> discriminators = utokens.Select(utoken => utoken.Discriminator).Where(discriminator => discriminator != null).ToList();
+
+                Assert.AreEqual(expectedText, utokens.AsText(unparser), string.Format("Wrong text when unparsing in direction {0}", direction));
+                CollectionAssert.AreEqual(expectedDiscriminators, discriminators, string.Format("Wrong order of discriminators when unparsing in direction {0}", direction));
+            }
+        }
+
+        /// <summary>
         /// The AST value is unparsed with an inline expression (which puts the expression between parentheses) instead of a nonterminal.
         /// </summary>
         [TestMethod]

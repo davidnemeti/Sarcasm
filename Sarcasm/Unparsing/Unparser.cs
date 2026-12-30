@@ -424,9 +424,10 @@ namespace Sarcasm.Unparsing
 
                 var stringLiteral = ((StringLiteral)self.BnfTerm);
                 var subType = stringLiteral._subtypes.First();
+                var utokensLeftToRight = new List<UtokenValue>();
 
-                yield return UtokenValue.CreateText(subType.Start, self).SetDiscriminator(Formatter.StringLiteralStartSymbol);
-                yield return UtokenValue.NoWhitespace();
+                utokensLeftToRight.Add(UtokenValue.CreateText(subType.Start, self).SetDiscriminator(Formatter.StringLiteralStartSymbol));
+                utokensLeftToRight.Add(UtokenValue.NoWhitespace());
 
                 var stringContent = self.AstValue.ToString();
 
@@ -442,10 +443,13 @@ namespace Sarcasm.Unparsing
                         throw new UnparseException(string.Format("string literal contains end-symbol but StringOptions.AllowsDoubledQuote is turned off and StringOptions.NoEscapes is turned on: {0}", stringContent));
                 }
 
-                yield return UtokenValue.CreateText(stringContent, self).SetDiscriminator(Formatter.StringLiteralContent);
+                utokensLeftToRight.Add(UtokenValue.CreateText(stringContent, self).SetDiscriminator(Formatter.StringLiteralContent));
 
-                yield return UtokenValue.NoWhitespace();
-                yield return UtokenValue.CreateText(subType.End, self).SetDiscriminator(Formatter.StringLiteralEndSymbol);
+                utokensLeftToRight.Add(UtokenValue.NoWhitespace());
+                utokensLeftToRight.Add(UtokenValue.CreateText(subType.End, self).SetDiscriminator(Formatter.StringLiteralEndSymbol));
+
+                foreach (UtokenValue utoken in InOrderOfDirection(utokensLeftToRight))
+                    yield return utoken;
             }
             else if (self.BnfTerm is DataLiteralBase)
             {
@@ -454,28 +458,29 @@ namespace Sarcasm.Unparsing
                 self.SetAsLeave();
 
                 DataLiteralBase dataLiteral = (DataLiteralBase)self.BnfTerm;
+                var utokensLeftToRight = new List<UtokenValue>();
 
                 if (dataLiteral is DsvLiteral)
                 {
-                    yield return UtokenValue.CreateText(self).SetDiscriminator(Formatter.DataLiteralContent);
+                    utokensLeftToRight.Add(UtokenValue.CreateText(self).SetDiscriminator(Formatter.DataLiteralContent));
 
                     string terminator = ((DsvLiteral)dataLiteral).Terminator;
                     if (!string.IsNullOrEmpty(terminator))
                     {
-                        yield return UtokenValue.NoWhitespace();
-                        yield return UtokenValue.CreateText(((DsvLiteral)dataLiteral).Terminator, self).SetDiscriminator(Formatter.DsvLiteralTerminator);
+                        utokensLeftToRight.Add(UtokenValue.NoWhitespace());
+                        utokensLeftToRight.Add(UtokenValue.CreateText(((DsvLiteral)dataLiteral).Terminator, self).SetDiscriminator(Formatter.DsvLiteralTerminator));
                     }
                 }
 
                 else if (dataLiteral is QuotedValueLiteral)
                 {
-                    yield return UtokenValue.CreateText(((QuotedValueLiteral)dataLiteral).StartSymbol, self).SetDiscriminator(Formatter.QuotedValueLiteralStartSymbol);
-                    yield return UtokenValue.NoWhitespace();
+                    utokensLeftToRight.Add(UtokenValue.CreateText(((QuotedValueLiteral)dataLiteral).StartSymbol, self).SetDiscriminator(Formatter.QuotedValueLiteralStartSymbol));
+                    utokensLeftToRight.Add(UtokenValue.NoWhitespace());
 
-                    yield return UtokenValue.CreateText(self).SetDiscriminator(Formatter.DataLiteralContent);
+                    utokensLeftToRight.Add(UtokenValue.CreateText(self).SetDiscriminator(Formatter.DataLiteralContent));
 
-                    yield return UtokenValue.NoWhitespace();
-                    yield return UtokenValue.CreateText(((QuotedValueLiteral)dataLiteral).EndSymbol, self).SetDiscriminator(Formatter.QuotedValueLiteralEndSymbol);
+                    utokensLeftToRight.Add(UtokenValue.NoWhitespace());
+                    utokensLeftToRight.Add(UtokenValue.CreateText(((QuotedValueLiteral)dataLiteral).EndSymbol, self).SetDiscriminator(Formatter.QuotedValueLiteralEndSymbol));
                 }
 
                 else if (dataLiteral is FixedLengthLiteral)
@@ -483,8 +488,11 @@ namespace Sarcasm.Unparsing
                     string format = "{0,-" + ((FixedLengthLiteral)dataLiteral).Length + "}";
                     string text = string.Format(Formatter.FormatProvider, format, self.AstValue);
 
-                    yield return UtokenValue.CreateText(text, self).SetDiscriminator(Formatter.DataLiteralContent);
+                    utokensLeftToRight.Add(UtokenValue.CreateText(text, self).SetDiscriminator(Formatter.DataLiteralContent));
                 }
+
+                foreach (UtokenValue utoken in InOrderOfDirection(utokensLeftToRight))
+                    yield return utoken;
             }
             else if (self.BnfTerm is Terminal)
             {
@@ -521,7 +529,8 @@ namespace Sarcasm.Unparsing
                         tsUnparse.Debug("SetAsLeave: {0}", self);
                         self.SetAsLeave();
 
-                        foreach (UtokenValue directUtoken in directUtokens)
+                        // NOTE: the direct utokens are always in left-to-right order (TryGetUtokensDirectly does not even know the direction of the unparse)
+                        foreach (UtokenValue directUtoken in InOrderOfDirection(directUtokens))
                         {
                             if (directUtoken is UtokenToUnparse)
                             {
@@ -973,6 +982,17 @@ namespace Sarcasm.Unparsing
         {
             return GetChildBnfTermListsLeftToRight(bnfTerm)
                 .Select(bnfTerms => direction == Direction.LeftToRight ? bnfTerms : bnfTerms.ReverseOptimized());
+        }
+
+        /// <summary>
+        /// The utokens of a literal or of a utokenizer are created in left-to-right order,
+        /// but they should be yielded in the order of the direction of the unparse.
+        /// </summary>
+        private IEnumerable<UtokenValue> InOrderOfDirection(IEnumerable<UtokenValue> utokensLeftToRight)
+        {
+            return direction == Direction.LeftToRight
+                ? utokensLeftToRight
+                : utokensLeftToRight.ReverseOptimized();
         }
 
         private bool buildFullUnparseTree { get { return EnablePartialInvalidation; } }
