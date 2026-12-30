@@ -265,7 +265,73 @@ namespace Sarcasm.Unparsing
             // NOTE: expressionUnparser does ResetMutableState automatically
         }
 
+        /*
+         * The utokens of a node consist of the following parts:
+         *
+         *  1. the utokens before the node (see BeginUnparse)
+         *  2. the utokens of the middle: the utokens of the node itself and the utokens of its descendants (see UnparseRawMiddle)
+         *  3. the utokens after the node (see BeginUnparse)
+         *
+         * The utokens before and after the node are needed only if there is any utoken in the middle.
+         *
+         * NOTE that the descendants are not unparsed by recursive iterators (where the iterator of a node would iterate through and yield again
+         * the utokens of its children), because then every utoken would travel through the iterators of all of its ancestors, thus the cost
+         * of a single utoken would be proportional to the depth of its node. Instead, UnparseRawMiddle yields unparse steps: a step is
+         * either a utoken of the node itself, or a child to be unparsed at that point, and it is the caller of UnparseRawMiddle who unparses
+         * that child. UnparseRawLazy stores the nodes being unparsed in an explicit stack, and UnparseRawEager adds the utokens of all the nodes
+         * to the same list, so every utoken is handed over only once, regardless of the depth of its node.
+         * */
+
+        /// <summary>
+        /// Unparses <paramref name="self"/> lazily: the unparse proceeds as the returned utokens are being enumerated.
+        /// </summary>
         internal IEnumerable<UtokenBase> UnparseRaw(UnparsableAst self)
+        {
+            IEnumerable<UtokenBase> utokensBefore;
+            IEnumerable<UtokenBase> utokensAfter;
+
+            BeginUnparse(self, out utokensBefore, out utokensAfter);
+
+            return UnparseRawLazy(self, utokensBefore, utokensAfter);
+        }
+
+        /// <summary>
+        /// Unparses <paramref name="self"/> eagerly: the utokens are added to <paramref name="utokens"/> before this method returns.
+        /// </summary>
+        internal void UnparseRawEager(UnparsableAst self, List<UtokenBase> utokens)
+        {
+            IEnumerable<UtokenBase> utokensBefore;
+            IEnumerable<UtokenBase> utokensAfter;
+
+            BeginUnparse(self, out utokensBefore, out utokensAfter);
+
+            // we do not know yet whether there will be any utoken in the middle, so we add the utokens before, and we remove them if they turn out to be unneeded
+            int indexOfUtokensBefore = utokens.Count;
+            utokens.AddRange(utokensBefore);
+            int indexOfUtokensMiddle = utokens.Count;
+
+            foreach (UnparseStep step in UnparseRawMiddle(self, utokens))
+            {
+                if (step.IsUnparseOfChild)
+                    UnparseRawEager(step.ChildToUnparse, utokens);
+                else
+                    utokens.Add(step.Utoken);
+            }
+
+            bool isAnyUtokenMiddle = utokens.Count > indexOfUtokensMiddle;
+
+            if (isAnyUtokenMiddle)
+                utokens.AddRange(utokensAfter);
+            else
+                utokens.RemoveRange(indexOfUtokensBefore, indexOfUtokensMiddle - indexOfUtokensBefore);
+        }
+
+        /// <summary>
+        /// The first part of the unparse of <paramref name="self"/>, which is always executed eagerly, because FormatYielder.YieldBefore
+        /// needs to be fully executed before UnparseRawMiddle. It gets the utokens before and after the middle of <paramref name="self"/>,
+        /// which are needed only if there is any utoken in the middle.
+        /// </summary>
+        private void BeginUnparse(UnparsableAst self, out IEnumerable<UtokenBase> utokensBefore, out IEnumerable<UtokenBase> utokensAfter)
         {
             if (self == null)
                 throw new ArgumentNullException("self must not be null", "self");
@@ -276,15 +342,109 @@ namespace Sarcasm.Unparsing
             else if (self.BnfTerm == null)
                 throw new ArgumentNullException("BnfTerm must not be null", "self.BnfTerm");
 
-            FormatYielder.Params @params;
+            if (expressionUnparser.OngoingOperatorGet)
+            {
+                utokensBefore = Enumerable.Empty<UtokenBase>();
+                utokensAfter = Enumerable.Empty<UtokenBase>();
+            }
+            else
+            {
+                FormatYielder.Params @params;
 
-            return expressionUnparser.OngoingOperatorGet
-                ? UnparseRawMiddle(self)
-                : ConcatIfAnyMiddle(
-                    formatYielder.YieldBefore(self, out @params),
-                    UnparseRawMiddle(self),
-                    formatYielder.YieldAfter(self, @params)
-                    );
+                utokensBefore = formatYielder.YieldBefore(self, out @params);
+                utokensAfter = formatYielder.YieldAfter(self, @params);
+            }
+        }
+
+        private IEnumerable<UtokenBase> UnparseRawLazy(UnparsableAst root, IEnumerable<UtokenBase> utokensBeforeRoot, IEnumerable<UtokenBase> utokensAfterRoot)
+        {
+            // the nodes being unparsed from the outermost one (root) to the innermost one; it is used as a stack
+            var ongoingUnparses = new List<OngoingUnparse>();
+
+            /*
+             * A utoken of a node is in the middle of all of its ancestors as well, therefore the nodes which already have a utoken
+             * in their middle are always the outermost ones of the ongoing unparses.
+             * */
+            int countOfOngoingUnparsesWithUtokenInMiddle = 0;
+
+            try
+            {
+                ongoingUnparses.Add(new OngoingUnparse(utokensBeforeRoot, UnparseRawMiddle(root, utokensEager: null).GetEnumerator(), utokensAfterRoot));
+
+                while (ongoingUnparses.Count > 0)
+                {
+                    OngoingUnparse innermost = ongoingUnparses[ongoingUnparses.Count - 1];
+
+                    if (innermost.StepsOfMiddle.MoveNext())
+                    {
+                        UnparseStep step = innermost.StepsOfMiddle.Current;
+
+                        if (step.IsUnparseOfChild)
+                        {
+                            IEnumerable<UtokenBase> utokensBeforeChild;
+                            IEnumerable<UtokenBase> utokensAfterChild;
+
+                            BeginUnparse(step.ChildToUnparse, out utokensBeforeChild, out utokensAfterChild);
+
+                            ongoingUnparses.Add(new OngoingUnparse(utokensBeforeChild, UnparseRawMiddle(step.ChildToUnparse, utokensEager: null).GetEnumerator(), utokensAfterChild));
+                        }
+                        else
+                        {
+                            // this is the first utoken in the middle of the nodes that had none so far, thus the utokens before them come first (from the outermost to the innermost)
+                            for (; countOfOngoingUnparsesWithUtokenInMiddle < ongoingUnparses.Count; countOfOngoingUnparsesWithUtokenInMiddle++)
+                            {
+                                foreach (UtokenBase utokenBefore in ongoingUnparses[countOfOngoingUnparsesWithUtokenInMiddle].UtokensBefore)
+                                    yield return utokenBefore;
+                            }
+
+                            yield return step.Utoken;
+                        }
+                    }
+                    else
+                    {
+                        // the middle of the innermost node has been finished
+                        bool isAnyUtokenMiddle = countOfOngoingUnparsesWithUtokenInMiddle == ongoingUnparses.Count;
+
+                        innermost.StepsOfMiddle.Dispose();
+                        ongoingUnparses.RemoveAt(ongoingUnparses.Count - 1);
+
+                        if (isAnyUtokenMiddle)
+                        {
+                            countOfOngoingUnparsesWithUtokenInMiddle = ongoingUnparses.Count;
+
+                            foreach (UtokenBase utokenAfter in innermost.UtokensAfter)
+                                yield return utokenAfter;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                // if the unparse has been interrupted (by an exception, or by not enumerating all the utokens) then there are unfinished nodes
+                DisposeOngoingUnparses(ongoingUnparses);
+            }
+        }
+
+        /// <summary>
+        /// Disposes the ongoing unparses from the innermost to the outermost, just like recursive iterators would be disposed.
+        /// </summary>
+        private static void DisposeOngoingUnparses(List<OngoingUnparse> ongoingUnparses)
+        {
+            while (ongoingUnparses.Count > 0)
+            {
+                OngoingUnparse innermost = ongoingUnparses[ongoingUnparses.Count - 1];
+                ongoingUnparses.RemoveAt(ongoingUnparses.Count - 1);
+
+                try
+                {
+                    innermost.StepsOfMiddle.Dispose();
+                }
+                catch
+                {
+                    DisposeOngoingUnparses(ongoingUnparses);    // the outer ones should be disposed even if the disposal of an inner one fails
+                    throw;
+                }
+            }
         }
 
         private IEnumerable<UtokenBase> UnparseComment(UnparsableAst owner, Comment comment)
@@ -384,7 +544,12 @@ namespace Sarcasm.Unparsing
             return GrammarHelper.GetCommentKind(commentTerminal, Formatter.NewLine);
         }
 
-        private IEnumerable<UtokenBase> UnparseRawMiddle(UnparsableAst self)
+        /// <summary>
+        /// Yields the utokens of <paramref name="self"/> and the children of <paramref name="self"/> to be unparsed by the caller.
+        /// In case of an eager unparse (see UnparseRawEager) <paramref name="utokensEager"/> is the list of its utokens, where
+        /// the utokens of an expression are added to directly. In case of a lazy unparse (see UnparseRawLazy) it is null.
+        /// </summary>
+        private IEnumerable<UnparseStep> UnparseRawMiddle(UnparsableAst self, List<UtokenBase> utokensEager)
         {
             Comments comments = astValueToComments(self.AstValue);
 
@@ -524,12 +689,7 @@ namespace Sarcasm.Unparsing
                         foreach (UtokenValue directUtoken in directUtokens)
                         {
                             if (directUtoken is UtokenToUnparse)
-                            {
-                                UnparsableAst child = ((UtokenToUnparse)directUtoken).UnparsableAst;
-
-                                foreach (UtokenBase utoken in UnparseRaw(child))
-                                    yield return utoken;
-                            }
+                                yield return UnparseStep.Unparse(((UtokenToUnparse)directUtoken).UnparsableAst);
                             else
                                 yield return directUtoken;
                         }
@@ -546,8 +706,19 @@ namespace Sarcasm.Unparsing
                              * NOTE: LinkChildrenToEachOthersAndToSelfLazy is being called inside expressionUnparser.Unparse,
                              * because it may extend the list with automatic parentheses.
                              * */
-                            foreach (var utoken in expressionUnparser.Unparse(self, chosenChildren, direction))
-                                yield return utoken;
+                            if (utokensEager != null)
+                            {
+                                // NOTE: the utokens we have yielded so far are already in utokensEager, so the order of the utokens remains correct
+                                expressionUnparser.Unparse(self, chosenChildren, direction, utokensEager);
+                            }
+                            else
+                            {
+                                var utokensOfExpression = new List<UtokenBase>();
+                                expressionUnparser.Unparse(self, chosenChildren, direction, utokensOfExpression);
+
+                                foreach (UtokenBase utoken in utokensOfExpression)
+                                    yield return utoken;
+                            }
                         }
                         else
                         {
@@ -572,8 +743,7 @@ namespace Sarcasm.Unparsing
                             else
                             {
                                 foreach (UnparsableAst chosenChild in LinkChildrenToEachOthersAndToSelfLazy(self, chosenChildren, enableUnlinkOfChild: true))
-                                    foreach (UtokenBase utoken in UnparseRaw(chosenChild))
-                                        yield return utoken;
+                                    yield return UnparseStep.Unparse(chosenChild);
                             }
                         }
                     }
@@ -855,30 +1025,6 @@ namespace Sarcasm.Unparsing
                 : self.IsLeftMostChildCalculated;
         }
 
-        private static IEnumerable<UtokenBase> ConcatIfAnyMiddle(IEnumerable<UtokenBase> utokensBefore, IEnumerable<UtokenBase> utokensMiddle, IEnumerable<UtokenBase> utokensAfter)
-        {
-            bool isAnyUtokenMiddle = false;
-
-            foreach (UtokenBase utokenMiddle in utokensMiddle)
-            {
-                if (!isAnyUtokenMiddle)
-                {
-                    foreach (UtokenBase utokenBefore in utokensBefore)
-                        yield return utokenBefore;
-                }
-
-                isAnyUtokenMiddle = true;
-
-                yield return utokenMiddle;
-            }
-
-            if (isAnyUtokenMiddle)
-            {
-                foreach (UtokenBase utokenAfter in utokensAfter)
-                    yield return utokenAfter;
-            }
-        }
-
         private IEnumerable<UnparsableAst> ChooseChildrenByPriority(UnparsableAst self)
         {
             IUnparsableNonTerminal unparsable = self.BnfTerm as IUnparsableNonTerminal;
@@ -1141,6 +1287,50 @@ namespace Sarcasm.Unparsing
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
             {
                 return GetEnumerator();
+            }
+        }
+
+        /// <summary>
+        /// A step of the unparse of a node: either a utoken of the node itself, or a child of the node to be unparsed at that point.
+        /// </summary>
+        private struct UnparseStep
+        {
+            public readonly bool IsUnparseOfChild;
+            public readonly UtokenBase Utoken;                  // it is valid only if !IsUnparseOfChild
+            public readonly UnparsableAst ChildToUnparse;       // it is valid only if IsUnparseOfChild
+
+            private UnparseStep(bool isUnparseOfChild, UtokenBase utoken, UnparsableAst childToUnparse)
+            {
+                this.IsUnparseOfChild = isUnparseOfChild;
+                this.Utoken = utoken;
+                this.ChildToUnparse = childToUnparse;
+            }
+
+            public static implicit operator UnparseStep(UtokenBase utoken)
+            {
+                return new UnparseStep(isUnparseOfChild: false, utoken: utoken, childToUnparse: null);
+            }
+
+            public static UnparseStep Unparse(UnparsableAst child)
+            {
+                return new UnparseStep(isUnparseOfChild: true, utoken: null, childToUnparse: child);
+            }
+        }
+
+        /// <summary>
+        /// A node being unparsed by UnparseRawLazy.
+        /// </summary>
+        private struct OngoingUnparse
+        {
+            public readonly IEnumerable<UtokenBase> UtokensBefore;
+            public readonly IEnumerator<UnparseStep> StepsOfMiddle;
+            public readonly IEnumerable<UtokenBase> UtokensAfter;
+
+            public OngoingUnparse(IEnumerable<UtokenBase> utokensBefore, IEnumerator<UnparseStep> stepsOfMiddle, IEnumerable<UtokenBase> utokensAfter)
+            {
+                this.UtokensBefore = utokensBefore;
+                this.StepsOfMiddle = stepsOfMiddle;
+                this.UtokensAfter = utokensAfter;
             }
         }
 

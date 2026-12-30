@@ -388,7 +388,8 @@ namespace Sarcasm.Unparsing
                 Unparse(
                     new UnparsableAst(nonTerminal, astValue: null),
                     childBnfTerms.Select(childBnfTerm => new UnparsableAst(childBnfTerm, astValue: null)),
-                    initialization: true
+                    initialization: true,
+                    utokens: null
                     );
             }
         }
@@ -406,7 +407,10 @@ namespace Sarcasm.Unparsing
             return OngoingExpressionUnparse || expressionsThatCanCauseOthersBeingParenthesized.Contains(bnfTerm);
         }
 
-        public IEnumerable<UtokenBase> Unparse(UnparsableAst self, IEnumerable<UnparsableAst> children, Unparser.Direction direction)
+        /// <summary>
+        /// Unparses the expression eagerly: the utokens are added to <paramref name="utokens"/> before this method returns.
+        /// </summary>
+        public void Unparse(UnparsableAst self, IEnumerable<UnparsableAst> children, Unparser.Direction direction, List<UtokenBase> utokens)
         {
             if (ongoingExpressionUnparseLevel == 0)
             {
@@ -415,7 +419,7 @@ namespace Sarcasm.Unparsing
             }
 
             using (ongoingExpressionUnparseLevel.IncrAutoDecr())
-                return Unparse(self, children, initialization: false);
+                Unparse(self, children, initialization: false, utokens: utokens);
         }
 
         private void ResetMutableState()
@@ -427,16 +431,21 @@ namespace Sarcasm.Unparsing
             // ongoingExpressionUnparseLevel and ongoingOperatorUnparseLevel do not need reset, since they are automatically in good state
         }
 
-        private IEnumerable<UtokenBase> Unparse(UnparsableAst self, IEnumerable<UnparsableAst> children, bool initialization)
+        /// <summary>
+        /// The utokens of the expression are added to <paramref name="utokens"/>, which is null during initialization, because then there are no utokens at all.
+        /// </summary>
+        private void Unparse(UnparsableAst self, IEnumerable<UnparsableAst> children, bool initialization, List<UtokenBase> utokens)
         {
             if (ongoingOperatorUnparseLevel > 0)
             {
                 if (!initialization)
                     children = unparser.LinkChildrenToEachOthersAndToSelfLazy(self, children);
 
-                var utokens = children.SelectMany(child => UnparseRawEager(child, initialization)).ToList();
+                foreach (UnparsableAst child in children)
+                    UnparseRawEager(child, initialization, utokens);
+
                 UpdateOperatorInfo(self.BnfTerm);
-                return utokens;
+                return;
             }
 
             #region Initialization
@@ -444,7 +453,7 @@ namespace Sarcasm.Unparsing
             if (initialization && _examinedBnfTermsInCurrentPath.GetCount(self.BnfTerm) == 2)
             {
                 UpdateOperatorInfo(self.BnfTerm);
-                return new UtokenBase[0];   // we have already expanded the current bnfTerm recursively twice during the current path, so no need to go further
+                return;   // we have already expanded the current bnfTerm recursively twice during the current path, so no need to go further
             }
 
             #endregion
@@ -458,8 +467,6 @@ namespace Sarcasm.Unparsing
                 () => BeginParenthesesContext(self.BnfTerm, initialization),
                 () => EndParenthesesContext(self.BnfTerm, initialization)))
             {
-                var utokens = new List<UtokenBase>();
-
                 var childList = children.ToList();   // we are going to read the children twice, so we enforce them to be fully loaded into a list
                 children = childList;
 
@@ -512,13 +519,13 @@ namespace Sarcasm.Unparsing
                             () => EndSurroundingOperatorsContext()))
                         {
                             while (childEnumerator.MoveNext() && (@operator == null || childEnumerator.Current.BnfTerm != @operator.BnfTerm))
-                                utokens.AddRange(UnparseRawEager(childEnumerator.Current, initialization));
+                                UnparseRawEager(childEnumerator.Current, initialization, utokens);
                         }
 
                         if (@operator != null)
                         {
                             using (ongoingOperatorUnparseLevel.IncrAutoDecr())
-                                utokens.AddRange(UnparseRawEager(childEnumerator.Current, initialization));
+                                UnparseRawEager(childEnumerator.Current, initialization, utokens);
 
                             // NOTE that we cannot use the utokens that we may get by GetOperators, because real unparse needs its context to be fully unparsed (see: after, before, between insertions)
 
@@ -530,8 +537,6 @@ namespace Sarcasm.Unparsing
                 }
 
                 UpdateOperatorInfo(self.BnfTerm);
-
-                return utokens;
             }
         }
 
@@ -591,13 +596,16 @@ namespace Sarcasm.Unparsing
                 throw new ArgumentException("invalid operator", "@operator");
         }
 
-        private IEnumerable<UtokenBase> UnparseRawEager(UnparsableAst unparsableAst, bool initialization)
+        private void UnparseRawEager(UnparsableAst unparsableAst, bool initialization, List<UtokenBase> utokens)
         {
             OperatorInfo operatorInfoUnused;
-            return UnparseRawEager(unparsableAst, initialization, out operatorInfoUnused);
+            UnparseRawEager(unparsableAst, initialization, utokens, out operatorInfoUnused);
         }
 
-        private IEnumerable<UtokenBase> UnparseRawEager(UnparsableAst unparsableAst, bool initialization, out OperatorInfo operatorInfo)
+        /// <summary>
+        /// The utokens of <paramref name="unparsableAst"/> are added to <paramref name="utokens"/>, which is not used during initialization, because then there are no utokens at all.
+        /// </summary>
+        private void UnparseRawEager(UnparsableAst unparsableAst, bool initialization, List<UtokenBase> utokens, out OperatorInfo operatorInfo)
         {
             if (initialization)
             {
@@ -607,14 +615,12 @@ namespace Sarcasm.Unparsing
                     RegisteringExpressionsThatNeedParentheses(nonTerminal);
 
                 operatorInfo = null;
-                return new UtokenBase[0];
             }
             else
             {
-                var utokens = unparser.UnparseRaw(unparsableAst).ToList();
+                unparser.UnparseRawEager(unparsableAst, utokens);
                 UpdateOperatorInfo(unparsableAst.BnfTerm);
                 operatorInfo = GetOperatorInfo();
-                return utokens;
             }
         }
 
@@ -667,17 +673,14 @@ namespace Sarcasm.Unparsing
                     if (IsFlaggedOrDerivedOperator(child.BnfTerm))
                     {
                         BnfTerm flaggedOperator;
-                        IEnumerable<UtokenBase> utokens;
+                        var utokens = new List<UtokenBase>();   // NOTE: it is a separate list, since these utokens cannot be used as the utokens of the expression (see Unparse)
 
                         if (initialization)
-                        {
-                            utokens = new UtokenBase[0];
                             flaggedOperator = null;
-                        }
                         else
                         {
                             OperatorInfo operatorInfo;
-                            utokens = UnparseRawEager(child, initialization, out operatorInfo);
+                            UnparseRawEager(child, initialization, utokens, out operatorInfo);
                             flaggedOperator = operatorInfo.FlaggedOperator;
                         }
 
@@ -695,7 +698,12 @@ namespace Sarcasm.Unparsing
                         else if (child.BnfTerm.IsCloseBrace())
                             parenthesesLevel--;
 
-                        yield return new Operator.Parenthesis(child.BnfTerm, initialization ? new UtokenBase[0] : UnparseRawEager(child, initialization));
+                        var utokens = new List<UtokenBase>();   // NOTE: it is a separate list, since these utokens cannot be used as the utokens of the expression (see Unparse)
+
+                        if (!initialization)
+                            UnparseRawEager(child, initialization, utokens);
+
+                        yield return new Operator.Parenthesis(child.BnfTerm, utokens);
                     }
                 }
             }
