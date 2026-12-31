@@ -223,6 +223,37 @@ namespace Sarcasm.UnitTest
             Assert.IsNull(function.Name.GetComments(), "An AST value can have a parent without having any comment");
         }
 
+        /// <summary>
+        /// An expression is a choice which just passes up the AST value of its child,
+        /// so the very same AST value belongs to more than one node of the parse tree (to a node and to its child as well).
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_AstValuePassedUpByChoice_IsNotParentOfItself()
+        {
+            foreach (string sourceText in new[] { "1 + 2 * 3", "5", "-x", "Fibonacci(1)" })
+            {
+                object expression = ParseTextAndCheck(B.Expression, sourceText).RootAstValue;
+
+                Assert.IsNull(expression.GetDirectParent(), string.Format("The root should not have a parent (not even itself) for: '{0}'", sourceText));
+                Assert.IsNull(expression.GetParent(), string.Format("The root should not have a parent (not even itself) for: '{0}'", sourceText));
+                Assert.AreSame(expression, expression.GetRoot());
+            }
+
+            var binaryExpression = (globalMiniPL::Expr.DomainDefinitions.BinaryExpression)ParseTextAndCheck(B.Expression, "1 + 2").RootAstValue;
+
+            Assert.AreSame(binaryExpression, binaryExpression.Term1.GetDirectParent());
+            Assert.AreSame(binaryExpression, binaryExpression.Term2.GetDirectParent());
+            Assert.AreSame(binaryExpression, binaryExpression.Term1.GetRoot());
+
+            // NOTE: the value of a return statement is passed up by the very same choice, but it has a real parent there
+            var function = parser.Parse(sourceTextWithCommentAfterMissingReturnType).RootAstValue.Functions.Single();
+            var returnStatement = (globalMiniPL::MiniPL.DomainDefinitions.Return)function.Body.Single();
+
+            Assert.AreSame(returnStatement, returnStatement.Value.GetDirectParent());
+            Assert.AreSame(function.Body, returnStatement.GetDirectParent());
+        }
+
         [TestMethod]
         [TestCategory(category)]
         public void Parse_ObjectUnknownToParser_HasNoParentAndNoComments()

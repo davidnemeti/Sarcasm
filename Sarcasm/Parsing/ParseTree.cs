@@ -149,7 +149,8 @@ namespace Sarcasm.Parsing
             if (astValue != null && astValue.GetType().IsClass && !astValueToParseTreeNode.ContainsKey(astValue))
                 astValueToParseTreeNode.Add(astValue, currentNode);
 
-            if (astValue != null && astValue.GetDirectParent() == null)
+            // NOTE: the parent node can have the very same AST value (e.g. a choice just passes up the AST value of its child), and an AST value is not the parent of itself
+            if (astValue != null && astValue != astValueParent && astValue.GetDirectParent() == null)
                 astValue.SetDirectParent(astValueParent);
 
             foreach (var parseTreeChild in currentNode.ChildNodes.Select((parseTreeChild, childIndex) => new { Value = parseTreeChild, Index = childIndex }))
