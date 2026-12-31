@@ -193,6 +193,51 @@ namespace Sarcasm.UnitTest
 
         #endregion
 
+        #region Parents and comments of the AST values
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_AstValues_HaveParents()
+        {
+            var parseTree = parser.Parse(sourceTextWithCommentAfterMissingReturnType);
+
+            Assert.IsFalse(parseTree.HasErrors(), "The parse should have been successful");
+
+            var program = parseTree.RootAstValue;
+            var function = program.Functions.Single();
+
+            Assert.IsNull(program.GetDirectParent(), "The root should not have a parent");
+            Assert.IsNull(program.GetParent(), "The root should not have a parent");
+            Assert.AreSame(program, program.GetRoot());
+
+            Assert.AreSame(program, program.Functions.GetDirectParent());
+
+            Assert.AreSame(program.Functions, function.GetDirectParent(), "The direct parent of an item should be its container");
+            Assert.AreSame(program, function.GetParent(), "The parent of an item should be the owner of its container");
+            Assert.AreSame(program, function.GetRoot());
+
+            Assert.AreSame(function, function.Name.GetDirectParent());
+            Assert.AreSame(function, function.Name.GetParent());
+            Assert.AreSame(program, function.Name.GetRoot());
+
+            Assert.IsNull(function.Name.GetComments(), "An AST value can have a parent without having any comment");
+        }
+
+        [TestMethod]
+        [TestCategory(category)]
+        public void Parse_ObjectUnknownToParser_HasNoParentAndNoComments()
+        {
+            foreach (object obj in new object[] { new object(), new Name { Value = "foo" }, 5 })
+            {
+                Assert.IsNull(obj.GetComments());
+                Assert.IsNull(obj.GetDirectParent());
+                Assert.IsNull(obj.GetParent());
+                Assert.AreSame(obj, obj.GetRoot());
+            }
+        }
+
+        #endregion
+
         #region Conversion of the parse tree
 
         [TestMethod]

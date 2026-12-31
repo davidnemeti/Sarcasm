@@ -260,6 +260,13 @@ namespace Sarcasm.DomainCore
             return props.GetOrCreateValue(key);
         }
 
+        // NOTE: unlike Props, it does not create the properties of the object, so looking for a property does not leave an entry behind in the table
+        // (e.g. the unparser looks for the comments of every AST value, and a value type is boxed into a new object each time, which is then a new key)
+        private static dynamic PropsOrNull(this object key)
+        {
+            return props.TryGetValue(key, out ExpandoObjectLight propsOfKey) ? propsOfKey : null;
+        }
+
         public static void SetComments(this object obj, Comments comments)
         {
             obj.Props().Comments = comments;
@@ -267,7 +274,7 @@ namespace Sarcasm.DomainCore
 
         public static Comments GetComments(this object obj)
         {
-            return obj.Props().Comments;
+            return obj.PropsOrNull()?.Comments;
         }
 
         internal static void SetDirectParent(this object obj, object parent)
@@ -281,7 +288,7 @@ namespace Sarcasm.DomainCore
         /// </summary>
         public static object GetDirectParent(this object obj)
         {
-            return obj.Props().Parent;
+            return obj.PropsOrNull()?.Parent;
         }
 
         /// <summary>
