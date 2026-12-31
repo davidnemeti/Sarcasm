@@ -20,6 +20,7 @@
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
@@ -418,6 +419,31 @@ namespace Sarcasm.Utility
             return items.Cast<object>().Aggregate(17, (hashCode, current) => hashCode * 23 + (current != null ? current.GetHashCode() : 0));
         }
 
+        // NOTE: the overloads below calculate the very same hash code as the general ones above, but they do not allocate anything (no array, no boxing, no enumerator)
+
+        public static int GetHashCodeMulti<T1, T2>(T1 item1, T2 item2)
+        {
+            unchecked
+            {
+                int hashCode = 17;
+                hashCode = hashCode * 23 + (item1 != null ? item1.GetHashCode() : 0);
+                hashCode = hashCode * 23 + (item2 != null ? item2.GetHashCode() : 0);
+                return hashCode;
+            }
+        }
+
+        public static int GetHashCodeMulti<T1, T2, T3>(T1 item1, T2 item2, T3 item3)
+        {
+            unchecked
+            {
+                int hashCode = 17;
+                hashCode = hashCode * 23 + (item1 != null ? item1.GetHashCode() : 0);
+                hashCode = hashCode * 23 + (item2 != null ? item2.GetHashCode() : 0);
+                hashCode = hashCode * 23 + (item3 != null ? item3.GetHashCode() : 0);
+                return hashCode;
+            }
+        }
+
         public static int? SumIncludingNullValues<TSource>(this IEnumerable<TSource> items, Func<TSource, int?> selector)
         {
             return items.Select(selector).SumIncludingNullValues();
@@ -459,10 +485,18 @@ namespace Sarcasm.Utility
                 return 0;
             else
             {
-                return new[] { descendant.BaseType }.Concat(descendant.GetInterfaces())
-                    .Select(parentType => GetInheritanceDistance(ancestor, parentType))
-                    .FirstOrDefault(distance => distance != null) + 1;
+                // NOTE: the distance depends only on the two types, so it is calculated only once for them (the unparser asks for it at every choice)
+                return inheritanceDistances.GetOrAdd((ancestor, descendant), types => CalculateInheritanceDistance(types.Ancestor, types.Descendant));
             }
+        }
+
+        private static readonly ConcurrentDictionary<(Type Ancestor, Type Descendant), int?> inheritanceDistances = new ConcurrentDictionary<(Type Ancestor, Type Descendant), int?>();
+
+        private static int? CalculateInheritanceDistance(Type ancestor, Type descendant)
+        {
+            return new[] { descendant.BaseType }.Concat(descendant.GetInterfaces())
+                .Select(parentType => GetInheritanceDistance(ancestor, parentType))
+                .FirstOrDefault(distance => distance != null) + 1;
         }
 
         #region EqualToAny
@@ -506,14 +540,14 @@ namespace Sarcasm.Utility
 
         #region Trace and Debug
 
-        [Conditional("TRACE")]
+        [Conditional("DEBUG")]
         public static void Indent(this TraceSource ts)
         {
             foreach (TraceListener listener in ts.Listeners)
                 listener.IndentLevel++;
         }
 
-        [Conditional("TRACE")]
+        [Conditional("DEBUG")]
         public static void Unindent(this TraceSource ts)
         {
             foreach (TraceListener listener in ts.Listeners)
