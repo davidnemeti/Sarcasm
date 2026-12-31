@@ -243,6 +243,24 @@ namespace Sarcasm.UnitTest
         }
 
         /// <summary>
+        /// The "not" operator is a word (unlike the sign operators), so it must not stick to its operand.
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_NotOperator_InBothDirections()
+        {
+            const string sourceText = "not a and -b < +c or not (d and e)";
+
+            unparser.Formatter = formatterDefault;
+            unparser.EnableParallelProcessing = false;
+
+            object expression = ParseTextAndCheck(B.Expression, sourceText).RootAstValue;
+
+            ReunparseCheck(B.Expression, expression, sourceText, "NotOperator.expr", leftToRight: true);
+            ReunparseCheck(B.Expression, expression, sourceText, "NotOperator.expr", leftToRight: false);
+        }
+
+        /// <summary>
         /// The AST value is unparsed with an inline expression (which puts the expression between parentheses) instead of a nonterminal.
         /// </summary>
         [TestMethod]

@@ -885,7 +885,8 @@ namespace MiniPL.Grammars
                         rightInsertedUtokens = UtokenInsert.EmptyLine().SetPriority(10);
                 }
 
-                else if (target.BnfTerm == B.UnaryOperator)
+                // NOTE: the "not" operator is a word (unlike the sign operators), so it must not stick to its operand
+                else if (target.BnfTerm == B.UnaryOperator && !(target.AstValue is DE.UnaryOperator.Not))
                     rightInsertedUtokens = UtokenInsert.NoWhitespace();
 
                 else if (target.BnfTerm == B.Name && target.AstParent != null && target.AstParent.AstValue is D.Program)
