@@ -163,6 +163,86 @@ namespace Sarcasm.UnitTest
         }
 
         /// <summary>
+        /// A utokenizer can ask the unparser to unparse an AST value further (see UtokenValue.FurtherUnparse). It is the unparser that links
+        /// that AST value into the tree (as a child of the AST value of the utokenizer), so the utokenizer does not have to deal with it.
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_FurtherUnparseByUtokenizer_InBothDirections()
+        {
+            // a name reference is unparsed in upper case by unparsing its identifier further
+            UnparseWithUtokenizerForNameRefCheck(
+                (B, reference, nameRef) => new[] { UtokenValue.FurtherUnparse(new UnparsableAst(B.IDENTIFIER, nameRef.Value.ToUpperInvariant())) },
+                statements: new[] { "x := y + 1 * Greeting(z);", "Greeting(x);" },
+                expectedStatements: new[] { "X := Y + 1 * GREETING(Z);", "GREETING(X);" }
+                );
+        }
+
+        /// <summary>
+        /// The AST values to be unparsed further are siblings of each other, and they can be mixed with the own utokens of the utokenizer.
+        /// </summary>
+        [TestMethod]
+        [TestCategory(category)]
+        public void Unparse_FurtherUnparseOfSiblingsByUtokenizer_InBothDirections()
+        {
+            // a name reference is unparsed between angle brackets; its first letter (in upper case) and the rest of it are unparsed further as two identifiers
+            UnparseWithUtokenizerForNameRefCheck(
+                (B, reference, nameRef) => new[]
+                {
+                    UtokenValue.CreateText("<", reference),
+                    UtokenValue.NoWhitespace(),
+                    UtokenValue.FurtherUnparse(new UnparsableAst(B.IDENTIFIER, nameRef.Value.Substring(0, 1).ToUpperInvariant())),
+                    UtokenValue.NoWhitespace(),
+                    UtokenValue.CreateText("_", reference),
+                    UtokenValue.NoWhitespace(),
+                    UtokenValue.FurtherUnparse(new UnparsableAst(B.IDENTIFIER, nameRef.Value.Substring(1))),
+                    UtokenValue.NoWhitespace(),
+                    UtokenValue.CreateText(">", reference)
+                },
+                statements: new[] { "total := price + 1 * Greeting(count);", "Greeting(total);" },
+                expectedStatements: new[] { "<T_otal> := <P_rice> + 1 * <G_reeting>(<C_ount>);", "<G_reeting>(<T_otal>);" }
+                );
+        }
+
+        /// <summary>
+        /// Unparses the statements in both directions with a new grammar (so the common grammar remains intact), where the name references are unparsed by the given utokenizer.
+        /// </summary>
+        private static void UnparseWithUtokenizerForNameRefCheck(
+            Func<globalMiniPL::MiniPL.Grammars.GrammarP.BnfTerms, UnparsableAst, Sarcasm.DomainCore.NameRef, IEnumerable<UtokenValue>> utokenizerForNameRef,
+            string[] statements,
+            string[] expectedStatements
+            )
+        {
+            var grammarWithUtokenizer = new globalMiniPL::MiniPL.Grammars.GrammarP();
+
+            grammarWithUtokenizer.B.NameRef.UtokenizerForUnparse =
+                (formatProvider, reference, nameRef) => utokenizerForNameRef(grammarWithUtokenizer.B, reference, nameRef);
+
+            var unparserWithUtokenizer = new Unparser(grammarWithUtokenizer);
+
+            Func<string[], string> toProgramText =
+                _statements => string.Join(
+                    unparserWithUtokenizer.Formatter.NewLine,
+                    new[] { "program HelloWorld", "begin" }
+                        .Concat(_statements.Select(statement => unparserWithUtokenizer.Formatter.IndentUnit + statement))
+                        .Concat(new[] { "end." })
+                    );
+
+            var parseTree = Sarcasm.Parsing.MultiParser.Create(grammarWithUtokenizer).Parse(toProgramText(statements));
+
+            Assert.IsFalse(parseTree.HasErrors(), "Parser errors:\n{0}", string.Join("\n", parseTree.ParserMessages.Select(parserMessage => parserMessage.Message)));
+
+            object program = parseTree.RootAstValue;
+            string expectedText = toProgramText(expectedStatements);
+
+            string unparsedLeftToRight = unparserWithUtokenizer.Unparse(program, Unparser.Direction.LeftToRight).AsText(unparserWithUtokenizer);
+            string unparsedRightToLeft = unparserWithUtokenizer.Unparse(program, Unparser.Direction.RightToLeft).Reverse().AsText(unparserWithUtokenizer);
+
+            Assert.AreEqual(expectedText, unparsedLeftToRight, "Wrong text when unparsing from left to right");
+            Assert.AreEqual(expectedText, unparsedRightToLeft, "Wrong text when unparsing from right to left");
+        }
+
+        /// <summary>
         /// The AST value is unparsed with an inline expression (which puts the expression between parentheses) instead of a nonterminal.
         /// </summary>
         [TestMethod]

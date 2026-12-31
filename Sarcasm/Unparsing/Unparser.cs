@@ -526,17 +526,15 @@ namespace Sarcasm.Unparsing
 
                     if (unparsableSelf != null && unparsableSelf.TryGetUtokensDirectly(this, self, out directUtokens))
                     {
-                        tsUnparse.Debug("SetAsLeave: {0}", self);
-                        self.SetAsLeave();
-
                         // NOTE: the direct utokens are always in left-to-right order (TryGetUtokensDirectly does not even know the direction of the unparse)
-                        foreach (UtokenValue directUtoken in InOrderOfDirection(directUtokens))
-                        {
-                            if (directUtoken is UtokenToUnparse)
-                            {
-                                UnparsableAst child = ((UtokenToUnparse)directUtoken).UnparsableAst;
+                        var directUtokensInOrder = InOrderOfDirection(directUtokens).ToList();
 
-                                foreach (UtokenBase utoken in UnparseRaw(child))
+                        // NOTE: the children are linked just like the children of any other nonterminal, so the utokenizer does not have to link them
+                        foreach (var directUtoken in LinkChildrenToEachOthersAndToSelfLazy(self, directUtokensInOrder))
+                        {
+                            if (directUtoken is UtokenToUnparse utokenToUnparse)
+                            {
+                                foreach (var utoken in UnparseRaw(utokenToUnparse.UnparsableAst))
                                     yield return utoken;
                             }
                             else
@@ -744,27 +742,56 @@ namespace Sarcasm.Unparsing
                 return false;
         }
 
-        internal IEnumerable<UnparsableAst> LinkChildrenToEachOthersAndToSelfLazy(UnparsableAst self, IEnumerable<UnparsableAst> children, bool enableUnlinkOfChild = true)
-        {
-            UnparsableAst childPrevSibling = null;
+        internal IEnumerable<UnparsableAst> LinkChildrenToEachOthersAndToSelfLazy(UnparsableAst self, IEnumerable<UnparsableAst> children, bool enableUnlinkOfChild = true) =>
+            LinkChildrenToEachOthersAndToSelfLazy(
+                self,
+                children,
+                child => child,
+                enableUnlinkOfChild
+            );
 
-            return children
+        internal IEnumerable<UtokenValue> LinkChildrenToEachOthersAndToSelfLazy(UnparsableAst self, IEnumerable<UtokenValue> utokens, bool enableUnlinkOfChild = true) =>
+
+            LinkChildrenToEachOthersAndToSelfLazy(
+                self,
+                utokens,
+                utoken => utoken is UtokenToUnparse { UnparsableAst: var child }
+                    ? child
+                    : null,
+                enableUnlinkOfChild
+            );
+
+        private IEnumerable<T> LinkChildrenToEachOthersAndToSelfLazy<T>(UnparsableAst self, IEnumerable<T> items, Func<T, UnparsableAst> getUnparsableAst, bool enableUnlinkOfChild)
+        {
+            UnparsableAst unparsableAstChildPrevSibling = null;
+
+            return items
                 .ForAll(
                     executeBeforeEachIteration:
-                        child =>
+                        item =>
                         {
-                            LinkChild(self, child, childPrevSibling, enableUnlinkOfChild);
-                            childPrevSibling = child;
+                            if (getUnparsableAst(item) is {} unparsableAstChild)
+                            {
+                                LinkChild(self, unparsableAstChild, unparsableAstChildPrevSibling, enableUnlinkOfChild);
+                                unparsableAstChildPrevSibling = unparsableAstChild;
+                            }
                         },
 
                     executeAfterFinished:
                         () =>
-                            LinkChild(self, child: null, childPrevSibling: childPrevSibling, enableUnlinkOfChild: enableUnlinkOfChild)
+                            LinkChild(self, child: null, unparsableAstChildPrevSibling, enableUnlinkOfChild)
                 );
         }
 
         private void LinkChild(UnparsableAst self, UnparsableAst child, UnparsableAst childPrevSibling, bool enableUnlinkOfChild)
         {
+            if (child == null && childPrevSibling == null)
+            {
+                tsUnparse.Debug("SetAsLeave: {0}", self);
+                self.SetAsLeave();
+                return;
+            }
+
             if (child != null)
             {
                 tsUnparse.Debug("child is linked: {0}", child);
